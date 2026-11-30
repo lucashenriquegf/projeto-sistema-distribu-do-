@@ -14,8 +14,8 @@ análises posteriores; eles **não** comprovam atividade biológica.
 | --- | --- |
 | Middleware de comunicação | RabbitMQ, uma fila durável por worker mais a fila de respostas: `src/peptiflow/infraestrutura/mensageria/barramento_rabbitmq.py`. Justificativa em `docs/proposta-de-solucao.md`. |
 | VIM | K3s, em `infra/k3s/`. Docker Compose em `docker-compose.yml` serve ao desenvolvimento. |
-| Algoritmo de tolerância a falhas (do grupo) | Sinal de atividade, tempo limite por tentativa, reenvio com nova tentativa e descarte de resposta antiga: `src/peptiflow/aplicacao/supervisor.py`, `recebedor_de_respostas.py`, `registro_de_workers.py`. |
-| Algoritmo de balanceamento de carga (do grupo) | Worker compatível com menos tarefas pendentes: `src/peptiflow/aplicacao/balanceamento.py`. |
+| Algoritmo de tolerância a falhas | Sinal de atividade, tempo limite por tentativa, reenvio com nova tentativa e descarte de resposta antiga: `src/peptiflow/aplicacao/supervisor.py`, `recebedor_de_respostas.py`, `registro_de_workers.py`. |
+| Algoritmo de balanceamento de carga | Worker compatível com menos tarefas pendentes: `src/peptiflow/aplicacao/balanceamento.py`. |
 
 Os recursos nativos do K3s (probes, reinício de pod, PodDisruptionBudget) ficam
 como complemento. A decisão de para onde cada tarefa vai e o que fazer quando
