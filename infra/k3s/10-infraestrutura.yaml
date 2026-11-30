@@ -1,0 +1,113 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: banco
+  namespace: peptiflow
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: banco
+  template:
+    metadata:
+      labels:
+        app: banco
+    spec:
+      nodeSelector:
+        peptiflow/funcao: coordenador
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          env:
+            - name: POSTGRES_USER
+              value: peptiflow
+            - name: POSTGRES_DB
+              value: peptiflow
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: credenciais-peptiflow
+                  key: POSTGRES_PASSWORD
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          ports:
+            - containerPort: 5432
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "peptiflow"]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          volumeMounts:
+            - name: dados
+              mountPath: /var/lib/postgresql/data
+      volumes:
+        - name: dados
+          persistentVolumeClaim:
+            claimName: dados-do-banco
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: banco
+  namespace: peptiflow
+spec:
+  selector:
+    app: banco
+  ports:
+    - port: 5432
+      targetPort: 5432
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fila
+  namespace: peptiflow
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: fila
+  template:
+    metadata:
+      labels:
+        app: fila
+    spec:
+      nodeSelector:
+        peptiflow/funcao: coordenador
+      containers:
+        - name: rabbitmq
+          image: rabbitmq:3.13-management-alpine
+          env:
+            - name: RABBITMQ_DEFAULT_USER
+              value: peptiflow
+            - name: RABBITMQ_DEFAULT_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: credenciais-peptiflow
+                  key: RABBITMQ_DEFAULT_PASS
+          ports:
+            - containerPort: 5672
+            - containerPort: 15672
+          readinessProbe:
+            exec:
+              command: ["rabbitmq-diagnostics", "-q", "ping"]
+            initialDelaySeconds: 15
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fila
+  namespace: peptiflow
+spec:
+  selector:
+    app: fila
+  ports:
+    - name: amqp
+      port: 5672
+      targetPort: 5672
+    - name: painel-rabbitmq
+      port: 15672
+      targetPort: 15672

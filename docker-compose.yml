@@ -1,0 +1,113 @@
+# Ambiente de desenvolvimento em uma máquina: dois workers simulados, sem GPU.
+# Para a entrega com GPU, use os manifests de infra/k3s.
+name: peptiflow
+
+services:
+  banco:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: peptiflow
+      POSTGRES_PASSWORD: peptiflow
+      POSTGRES_DB: peptiflow
+    ports:
+      - "5432:5432"
+    volumes:
+      - dados_do_banco:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U peptiflow"]
+      interval: 5s
+      retries: 10
+
+  fila:
+    image: rabbitmq:3.13-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: peptiflow
+      RABBITMQ_DEFAULT_PASS: peptiflow
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: containers/Dockerfile.api
+    environment: &ambiente_central
+      PEPTIFLOW_BANCO_URL: postgresql://peptiflow:peptiflow@banco:5432/peptiflow
+      PEPTIFLOW_RABBITMQ_URL: amqp://peptiflow:peptiflow@fila:5672/
+      PEPTIFLOW_DIRETORIO_SAIDA: /dados/peptiflow
+      PEPTIFLOW_VERSAO_MODELO: simulado-v1
+      PEPTIFLOW_TAMANHO_LOTE: "32"
+      PEPTIFLOW_TEMPO_LIMITE_TAREFA: "120"
+      PEPTIFLOW_LIMITE_SEM_SINAL: "45"
+    ports:
+      - "8000:8000"
+    volumes:
+      - saidas:/dados/peptiflow
+    depends_on:
+      banco:
+        condition: service_healthy
+      fila:
+        condition: service_healthy
+
+  coordenador:
+    build:
+      context: .
+      dockerfile: containers/Dockerfile.coordenador
+    environment: *ambiente_central
+    volumes:
+      - saidas:/dados/peptiflow
+    depends_on:
+      api:
+        condition: service_started
+
+  worker-b:
+    build:
+      context: .
+      dockerfile: containers/Dockerfile.api
+    command: ["python", "-m", "peptiflow.worker.principal"]
+    environment:
+      PEPTIFLOW_RABBITMQ_URL: amqp://peptiflow:peptiflow@fila:5672/
+      PEPTIFLOW_WORKER_ID: worker-b
+      PEPTIFLOW_WORKER_MEMORIA_GPU_MB: "12288"
+      PEPTIFLOW_WORKER_LOTE_MAXIMO: "32"
+      PEPTIFLOW_TIPO_EXTRATOR: simulado
+      PEPTIFLOW_VERSAO_MODELO: simulado-v1
+    depends_on:
+      fila:
+        condition: service_healthy
+
+  worker-c:
+    build:
+      context: .
+      dockerfile: containers/Dockerfile.api
+    command: ["python", "-m", "peptiflow.worker.principal"]
+    environment:
+      PEPTIFLOW_RABBITMQ_URL: amqp://peptiflow:peptiflow@fila:5672/
+      PEPTIFLOW_WORKER_ID: worker-c
+      PEPTIFLOW_WORKER_MEMORIA_GPU_MB: "6144"
+      PEPTIFLOW_WORKER_LOTE_MAXIMO: "16"
+      PEPTIFLOW_TIPO_EXTRATOR: simulado
+      PEPTIFLOW_VERSAO_MODELO: simulado-v1
+    depends_on:
+      fila:
+        condition: service_healthy
+
+  painel:
+    build:
+      context: .
+      dockerfile: containers/Dockerfile.painel
+    environment:
+      PEPTIFLOW_API_URL: http://api:8000
+    ports:
+      - "8501:8501"
+    depends_on:
+      api:
+        condition: service_started
+
+volumes:
+  dados_do_banco:
+  saidas:

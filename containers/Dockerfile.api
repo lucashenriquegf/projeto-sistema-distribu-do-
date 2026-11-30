@@ -1,0 +1,20 @@
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/aplicacao/src
+
+WORKDIR /aplicacao
+
+COPY requirements/base.txt requirements/base.txt
+RUN pip install --no-cache-dir -r requirements/base.txt
+
+COPY src/ src/
+COPY migracoes/ migracoes/
+
+RUN useradd --create-home peptiflow && chown -R peptiflow /aplicacao
+USER peptiflow
+
+EXPOSE 8000
+
+CMD ["uvicorn", "peptiflow.api.principal:aplicacao", "--host", "0.0.0.0", "--port", "8000"]

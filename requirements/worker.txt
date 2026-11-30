@@ -1,0 +1,8 @@
+pika==1.3.2
+pydantic==2.10.4
+pydantic-settings==2.7.0
+tenacity==9.0.0
+transformers==4.47.1
+tokenizers==0.21.0
+safetensors==0.4.5
+# O PyTorch com CUDA vem da imagem base do worker (containers/Dockerfile.worker).

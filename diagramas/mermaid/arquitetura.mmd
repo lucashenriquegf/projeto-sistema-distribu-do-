@@ -1,0 +1,43 @@
+%% PeptiFlow - diagrama de arquitetura (implantação)
+%% Fonte editável. Renderize com: mmdc -i arquitetura.mmd -o arquitetura.svg
+flowchart LR
+    subgraph CLIENTES["Solicitantes"]
+        navegadorA["Pesquisador A<br/>navegador + CSV"]
+        navegadorB["Pesquisador B<br/>navegador + CSV"]
+    end
+
+    subgraph MAQUINA_A["Máquina A - coordenação, sem GPU"]
+        painel["Painel Streamlit<br/>envio, progresso e download"]
+        api["API FastAPI<br/>recebe CSV, valida, divide<br/>e despacha"]
+        coordenador["Processo coordenador<br/>supervisor de tarefas<br/>balanceamento e reenvio"]
+        banco[("PostgreSQL<br/>execuções, tarefas,<br/>tentativas, embeddings,<br/>auditoria")]
+        fila{{"RabbitMQ<br/>fila por worker,<br/>fila de respostas"}}
+        volume[["Volume persistente<br/>CSV de embeddings<br/>por execução"]]
+    end
+
+    subgraph WORKER_B["Worker B - RTX 5070 12 GB"]
+        processoB["Processo worker<br/>ESM-2 pré-treinado<br/>lote na GPU"]
+    end
+
+    subgraph WORKER_C["Worker C - RTX 4050 6 GB"]
+        processoC["Processo worker<br/>ESM-2 pré-treinado<br/>lote na GPU"]
+    end
+
+    navegadorA --> painel
+    navegadorB --> painel
+    painel -->|HTTP| api
+    api -->|grava estado| banco
+    api -->|publica tarefa<br/>na fila do worker escolhido| fila
+    coordenador -->|lê e grava estado| banco
+    coordenador -->|consome respostas<br/>e reenvia tarefas| fila
+    fila -->|tarefas| processoB
+    fila -->|tarefas| processoC
+    processoB -->|resultado, erro<br/>e sinal de atividade| fila
+    processoC -->|resultado, erro<br/>e sinal de atividade| fila
+    coordenador -->|reúne embeddings| volume
+    api -->|entrega arquivo| volume
+
+    k3s["K3s - VIM<br/>implanta e gerencia os containers,<br/>Services, probes e volumes"]
+    k3s -.-> MAQUINA_A
+    k3s -.-> WORKER_B
+    k3s -.-> WORKER_C

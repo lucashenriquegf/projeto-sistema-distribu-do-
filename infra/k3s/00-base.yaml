@@ -1,0 +1,60 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: peptiflow
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: configuracao-peptiflow
+  namespace: peptiflow
+data:
+  PEPTIFLOW_DIRETORIO_SAIDA: "/dados/peptiflow"
+  PEPTIFLOW_TAMANHO_LOTE: "32"
+  PEPTIFLOW_TENTATIVAS_MAXIMAS: "3"
+  PEPTIFLOW_TEMPO_LIMITE_TAREFA: "180"
+  PEPTIFLOW_LIMITE_SEM_SINAL: "45"
+  PEPTIFLOW_INTERVALO_SUPERVISOR: "15"
+  PEPTIFLOW_TEMPO_LIMITE_SEM_WORKER: "1800"
+  PEPTIFLOW_ESTRATEGIA_BALANCEAMENTO: "menor_carga"
+  PEPTIFLOW_MODELO: "facebook/esm2_t33_650M_UR50D"
+  PEPTIFLOW_VERSAO_MODELO: "esm2-t33-650M"
+  PEPTIFLOW_TROCA_TAREFAS: "peptiflow.tarefas"
+  PEPTIFLOW_FILA_RESPOSTAS: "peptiflow.respostas"
+  PEPTIFLOW_PREFIXO_FILAS: "peptiflow.worker."
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: credenciais-peptiflow
+  namespace: peptiflow
+type: Opaque
+stringData:
+  PEPTIFLOW_BANCO_URL: "postgresql://peptiflow:troque-esta-senha@banco:5432/peptiflow"
+  PEPTIFLOW_RABBITMQ_URL: "amqp://peptiflow:troque-esta-senha@fila:5672/"
+  POSTGRES_PASSWORD: "troque-esta-senha"
+  RABBITMQ_DEFAULT_PASS: "troque-esta-senha"
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: saidas-peptiflow
+  namespace: peptiflow
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 20Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: dados-do-banco
+  namespace: peptiflow
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi

@@ -1,0 +1,174 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  namespace: peptiflow
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: api
+  template:
+    metadata:
+      labels:
+        app: api
+    spec:
+      nodeSelector:
+        peptiflow/funcao: coordenador
+      containers:
+        - name: api
+          image: peptiflow/api:1.0.0
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: configuracao-peptiflow
+            - secretRef:
+                name: credenciais-peptiflow
+          ports:
+            - containerPort: 8000
+          startupProbe:
+            httpGet:
+              path: /saude
+              port: 8000
+            failureThreshold: 30
+            periodSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /saude
+              port: 8000
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /saude
+              port: 8000
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          volumeMounts:
+            - name: saidas
+              mountPath: /dados/peptiflow
+      volumes:
+        - name: saidas
+          persistentVolumeClaim:
+            claimName: saidas-peptiflow
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+  namespace: peptiflow
+spec:
+  selector:
+    app: api
+  ports:
+    - port: 8000
+      targetPort: 8000
+      nodePort: 30800
+  type: NodePort
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: coordenador
+  namespace: peptiflow
+spec:
+  # Uma réplica por desenho: o supervisor é o dono único do estado das tarefas.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: coordenador
+  template:
+    metadata:
+      labels:
+        app: coordenador
+    spec:
+      nodeSelector:
+        peptiflow/funcao: coordenador
+      containers:
+        - name: coordenador
+          image: peptiflow/coordenador:1.0.0
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: configuracao-peptiflow
+            - secretRef:
+                name: credenciais-peptiflow
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          volumeMounts:
+            - name: saidas
+              mountPath: /dados/peptiflow
+      volumes:
+        - name: saidas
+          persistentVolumeClaim:
+            claimName: saidas-peptiflow
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: painel
+  namespace: peptiflow
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: painel
+  template:
+    metadata:
+      labels:
+        app: painel
+    spec:
+      nodeSelector:
+        peptiflow/funcao: coordenador
+      containers:
+        - name: painel
+          image: peptiflow/painel:1.0.0
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: PEPTIFLOW_API_URL
+              value: http://api:8000
+          ports:
+            - containerPort: 8501
+          readinessProbe:
+            httpGet:
+              path: /_stcore/health
+              port: 8501
+            initialDelaySeconds: 10
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: painel
+  namespace: peptiflow
+spec:
+  selector:
+    app: painel
+  ports:
+    - port: 8501
+      targetPort: 8501
+      nodePort: 30851
+  type: NodePort
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: api-sempre-no-ar
+  namespace: peptiflow
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: api

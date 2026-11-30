@@ -1,0 +1,290 @@
+%% PeptiFlow - diagrama de classes
+%% Fonte editável. Renderize com: mmdc -i classes.mmd -o classes.svg
+classDiagram
+    direction LR
+
+    class Execucao {
+        +str identificador
+        +str identificador_do_solicitante
+        +str nome_do_arquivo
+        +int total_de_sequencias
+        +str versao_do_modelo
+        +SituacaoDaExecucao situacao
+        +int total_de_tarefas
+        +int tarefas_concluidas
+        +int tarefas_com_falha
+        +str caminho_do_resultado
+        +progresso() float
+        +registrar_divisao(total)
+        +registrar_tarefa_concluida()
+        +registrar_tarefa_com_falha()
+    }
+
+    class Tarefa {
+        +str identificador
+        +str identificador_da_execucao
+        +int indice
+        +tuple sequencias
+        +str versao_do_modelo
+        +SituacaoDaTarefa situacao
+        +int tentativas_realizadas
+        +str identificador_da_tentativa_valida
+        +exigencia(memoria_por_residuo) ExigenciaDaTarefa
+        +registrar_despacho(tentativa)
+        +aceita_resultado_da_tentativa(id) bool
+        +marcar_como_pendente()
+    }
+
+    class Tentativa {
+        +str identificador
+        +int numero
+        +str identificador_do_worker
+        +SituacaoDaTentativa situacao
+        +expirou(tempo_limite) bool
+        +encerrar(situacao, detalhe)
+    }
+
+    class Sequencia {
+        +str identificador_externo
+        +str residuos
+        +comprimento() int
+    }
+
+    class Embedding {
+        +str identificador_externo
+        +tuple vetor
+        +dimensao() int
+    }
+
+    class Worker {
+        +str identificador
+        +str nome_da_fila
+        +CapacidadeDoWorker capacidade
+        +SituacaoDoWorker situacao
+        +int tarefas_pendentes
+        +datetime ultimo_sinal_de_atividade
+        +esta_vivo(limite) bool
+        +ocupar()
+        +liberar()
+    }
+
+    class CapacidadeDoWorker {
+        +int memoria_gpu_mb
+        +int tamanho_maximo_do_lote
+        +int comprimento_maximo_da_sequencia
+        +tuple versoes_do_modelo
+        +atende(exigencia) bool
+    }
+
+    class ExigenciaDaTarefa {
+        +str versao_do_modelo
+        +int quantidade_de_sequencias
+        +int maior_comprimento
+        +int memoria_gpu_estimada_mb
+    }
+
+    Execucao "1" --> "N" Tarefa
+    Tarefa "1" --> "N" Tentativa
+    Tarefa "1" --> "N" Sequencia
+    Tarefa ..> ExigenciaDaTarefa
+    Worker "1" --> "1" CapacidadeDoWorker
+    CapacidadeDoWorker ..> ExigenciaDaTarefa
+    Tentativa --> Worker
+    Embedding ..> Sequencia
+
+    class ServicoDeExecucoes {
+        +receber_envio(solicitante, nome, conteudo) EnvioAceito
+        +consultar_andamento(id) AndamentoDaExecucao
+        +obter_resultado(id) tuple
+    }
+
+    class LeitorDeCsvDeSequencias {
+        +ler(conteudo) ResultadoDaValidacao
+    }
+
+    class RegraDeValidacao {
+        <<abstract>>
+        +encadear(proxima)
+        +validar(identificador, residuos) str
+        #_verificar(identificador, residuos) str
+    }
+
+    class DivisorDeExecucao {
+        +dividir(execucao, sequencias, versao) list
+    }
+
+    class EstrategiaDeDivisao {
+        <<interface>>
+        +agrupar(sequencias) list
+    }
+
+    class DivisaoPorQuantidade
+    class DivisaoPorResiduos
+
+    class Despachante {
+        +despachar(tarefa, evitar) Tentativa
+        +despachar_pendentes(limite) int
+    }
+
+    class RepositorioDeWorkers {
+        <<interface>>
+        +salvar(worker)
+        +obter(id) Worker
+        +listar() list
+        +ajustar_carga(id, variacao)
+    }
+
+    class SeletorDeWorker {
+        +selecionar(workers, exigencia, evitar) Worker
+    }
+
+    class EstrategiaDeBalanceamento {
+        <<interface>>
+        +nome() str
+        +escolher(candidatos, exigencia) Worker
+    }
+
+    class MenorCargaPendente
+    class RodizioCircular
+    class ProporcionalAMemoria
+
+    class SupervisorDeTarefas {
+        +executar_ronda() RelatorioDaRonda
+    }
+
+    class RecebedorDeRespostas {
+        +tratar_resultado(resultado) bool
+        +tratar_falha(falha) bool
+        +reenviar_por_tempo_limite(tarefa, worker) bool
+        +abandonar_sem_worker_compativel(tarefa, segundos)
+    }
+
+    class RoteadorDeRespostas {
+        +tratar(mensagem) bool
+    }
+
+    class RegistroDeWorkers {
+        +registrar_sinal(mensagem) Worker
+        +marcar_inativos() list
+    }
+
+    class MontadorDeSaida {
+        +montar(execucao) str
+    }
+
+    class PublicadorDeEventos {
+        +inscrever(observador)
+        +publicar(evento)
+    }
+
+    class ObservadorDeEventos {
+        <<interface>>
+        +notificar(evento)
+    }
+
+    class RegistroEmLog
+    class TrilhaDeAuditoria
+
+    ServicoDeExecucoes --> LeitorDeCsvDeSequencias
+    ServicoDeExecucoes --> DivisorDeExecucao
+    ServicoDeExecucoes --> Despachante
+    ServicoDeExecucoes --> PublicadorDeEventos
+    LeitorDeCsvDeSequencias --> RegraDeValidacao
+    DivisorDeExecucao --> EstrategiaDeDivisao
+    EstrategiaDeDivisao <|.. DivisaoPorQuantidade
+    EstrategiaDeDivisao <|.. DivisaoPorResiduos
+    Despachante --> SeletorDeWorker
+    SeletorDeWorker --> EstrategiaDeBalanceamento
+    EstrategiaDeBalanceamento <|.. MenorCargaPendente
+    EstrategiaDeBalanceamento <|.. RodizioCircular
+    EstrategiaDeBalanceamento <|.. ProporcionalAMemoria
+    SupervisorDeTarefas --> RecebedorDeRespostas
+    SupervisorDeTarefas --> Despachante
+    SupervisorDeTarefas --> RegistroDeWorkers
+    RecebedorDeRespostas --> MontadorDeSaida
+    RecebedorDeRespostas --> Despachante
+    RoteadorDeRespostas --> RecebedorDeRespostas
+    RoteadorDeRespostas --> RegistroDeWorkers
+    PublicadorDeEventos --> ObservadorDeEventos
+    ObservadorDeEventos <|.. RegistroEmLog
+    ObservadorDeEventos <|.. TrilhaDeAuditoria
+
+    class BarramentoDeMensagens {
+        <<interface>>
+        +publicar_tarefa(fila, mensagem)
+        +publicar_resultado(mensagem)
+        +publicar_sinal_de_atividade(mensagem)
+        +consumir_tarefas(fila, tratador)
+        +consumir_respostas(tratador)
+    }
+
+    class BarramentoRabbitMq
+    class BarramentoEmMemoria
+
+    class ExtratorDeEmbeddings {
+        <<interface>>
+        +versao_do_modelo() str
+        +dispositivo() str
+        +extrair(sequencias) list
+    }
+
+    class ExtratorEsm2
+    class ExtratorSimulado
+
+    class ProcessadorDeTarefa {
+        <<abstract>>
+        +processar(mensagem)
+        #_extrair(sequencias)
+        #_conferir_compatibilidade(versao)
+        #_dispositivo() str
+    }
+
+    class ProcessadorComExtrator
+    class ServicoDoWorker {
+        +executar()
+    }
+    class EmissorDeSinais {
+        +iniciar()
+        +parar()
+    }
+
+    BarramentoDeMensagens <|.. BarramentoRabbitMq
+    BarramentoDeMensagens <|.. BarramentoEmMemoria
+    ExtratorDeEmbeddings <|.. ExtratorEsm2
+    ExtratorDeEmbeddings <|.. ExtratorSimulado
+    ProcessadorDeTarefa <|-- ProcessadorComExtrator
+    ProcessadorComExtrator --> ExtratorDeEmbeddings
+    ProcessadorDeTarefa --> BarramentoDeMensagens
+    ServicoDoWorker --> ProcessadorComExtrator
+    ServicoDoWorker --> EmissorDeSinais
+    Despachante --> BarramentoDeMensagens
+
+    class RepositorioDeTarefas {
+        <<interface>>
+        +inserir_muitas(tarefas)
+        +obter(id) Tarefa
+        +atualizar(tarefa)
+        +listar_pendentes(limite) list
+    }
+
+    class RepositorioDeTarefasPostgres
+    class RepositorioDeTarefasEmMemoria
+
+    RepositorioDeTarefas <|.. RepositorioDeTarefasPostgres
+    RepositorioDeTarefas <|.. RepositorioDeTarefasEmMemoria
+    Despachante --> RepositorioDeTarefas
+    Despachante --> RepositorioDeWorkers
+    RecebedorDeRespostas --> RepositorioDeTarefas
+    SupervisorDeTarefas --> RepositorioDeTarefas
+
+    class NucleoDoCoordenador {
+        +ServicoDeExecucoes servico_de_execucoes
+        +Despachante despachante
+        +RecebedorDeRespostas recebedor
+        +SupervisorDeTarefas supervisor
+        +RoteadorDeRespostas roteador
+    }
+
+    NucleoDoCoordenador --> ServicoDeExecucoes
+    NucleoDoCoordenador --> SupervisorDeTarefas
+    NucleoDoCoordenador --> RoteadorDeRespostas

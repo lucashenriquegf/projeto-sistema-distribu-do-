@@ -1,0 +1,43 @@
+%% PeptiFlow - recuperação de tarefa após falha de worker
+%% Fonte editável. Renderize com: mmdc -i sequencia-recuperacao.mmd -o sequencia-recuperacao.svg
+sequenceDiagram
+    autonumber
+    actor Pesquisador
+    participant API as API FastAPI
+    participant Coord as Coordenador
+    participant Fila as RabbitMQ
+    participant WB as Worker B (12 GB)
+    participant WC as Worker C (6 GB)
+    participant Banco as PostgreSQL
+
+    Pesquisador->>API: POST /execucoes (CSV)
+    API->>Banco: grava execução, sequências e tarefas
+    API->>Coord: seleciona worker por compatibilidade e carga
+    API->>Banco: cria tentativa 1 e marca como válida
+    API->>Fila: publica tarefa na fila do worker B
+    API-->>Pesquisador: 202 com identificador da execução
+
+    Fila->>WB: entrega a tarefa
+    WB--xWB: processo cai durante a inferência
+    Note over WB,Coord: o sinal de atividade para de chegar
+
+    loop a cada intervalo do supervisor
+        Coord->>Banco: lê tentativas abertas e workers
+    end
+    Coord->>Banco: marca worker B como inativo
+    Coord->>Banco: tentativa 1 expirada, tarefa volta a pendente
+    Coord->>Banco: cria tentativa 2 evitando o worker B
+    Coord->>Fila: publica a tarefa na fila do worker C
+    Fila->>WC: entrega a tarefa
+    WC->>Fila: resultado com a tentativa 2
+    Fila->>Coord: entrega o resultado
+    Coord->>Banco: grava embeddings e conclui a tarefa
+
+    WB->>Fila: worker B volta e responde a tentativa 1
+    Fila->>Coord: entrega a resposta atrasada
+    Coord->>Coord: tentativa 1 não é a válida, resposta descartada
+    Coord->>Banco: registra RespostaDescartada na auditoria
+
+    Coord->>Banco: execução concluída, arquivo de embeddings reunido
+    Pesquisador->>API: GET /execucoes/{id}/resultado
+    API-->>Pesquisador: CSV com um embedding por sequência

@@ -1,0 +1,118 @@
+# Um Deployment por máquina com GPU: a capacidade declarada muda entre elas, e a
+# fila é identificada pelo nome do worker. Acrescentar uma terceira máquina é
+# copiar um destes blocos e trocar identificador, memória e nó.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker-b
+  namespace: peptiflow
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: worker
+      worker: worker-b
+  template:
+    metadata:
+      labels:
+        app: worker
+        worker: worker-b
+    spec:
+      nodeSelector:
+        peptiflow/gpu: rtx5070
+      runtimeClassName: nvidia
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: worker
+          image: peptiflow/worker:1.0.0
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: configuracao-peptiflow
+            - secretRef:
+                name: credenciais-peptiflow
+          env:
+            - name: PEPTIFLOW_WORKER_ID
+              value: worker-b
+            - name: PEPTIFLOW_WORKER_MEMORIA_GPU_MB
+              value: "12288"
+            - name: PEPTIFLOW_WORKER_LOTE_MAXIMO
+              value: "32"
+            - name: PEPTIFLOW_TIPO_EXTRATOR
+              value: esm2
+            - name: PEPTIFLOW_DISPOSITIVO
+              value: cuda
+          resources:
+            limits:
+              nvidia.com/gpu: 1
+            requests:
+              cpu: "1"
+              memory: 4Gi
+          volumeMounts:
+            - name: modelos
+              mountPath: /modelos
+      volumes:
+        - name: modelos
+          hostPath:
+            path: /var/lib/peptiflow/modelos
+            type: DirectoryOrCreate
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker-c
+  namespace: peptiflow
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: worker
+      worker: worker-c
+  template:
+    metadata:
+      labels:
+        app: worker
+        worker: worker-c
+    spec:
+      nodeSelector:
+        peptiflow/gpu: rtx4050
+      runtimeClassName: nvidia
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: worker
+          image: peptiflow/worker:1.0.0
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: configuracao-peptiflow
+            - secretRef:
+                name: credenciais-peptiflow
+          env:
+            - name: PEPTIFLOW_WORKER_ID
+              value: worker-c
+            - name: PEPTIFLOW_WORKER_MEMORIA_GPU_MB
+              value: "6144"
+            - name: PEPTIFLOW_WORKER_LOTE_MAXIMO
+              value: "16"
+            - name: PEPTIFLOW_TIPO_EXTRATOR
+              value: esm2
+            - name: PEPTIFLOW_DISPOSITIVO
+              value: cuda
+          resources:
+            limits:
+              nvidia.com/gpu: 1
+            requests:
+              cpu: "1"
+              memory: 4Gi
+          volumeMounts:
+            - name: modelos
+              mountPath: /modelos
+      volumes:
+        - name: modelos
+          hostPath:
+            path: /var/lib/peptiflow/modelos
+            type: DirectoryOrCreate

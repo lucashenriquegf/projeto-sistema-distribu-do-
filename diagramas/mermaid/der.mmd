@@ -1,0 +1,105 @@
+%% PeptiFlow - DER (modelo de dados no PostgreSQL)
+%% Fonte editável. Renderize com: mmdc -i der.mmd -o der.svg
+erDiagram
+    SOLICITANTE ||--o{ EXECUCAO : "envia"
+    EXECUCAO ||--o{ SEQUENCIA : "contém"
+    EXECUCAO ||--o{ TAREFA : "é dividida em"
+    TAREFA ||--o{ TENTATIVA : "é despachada em"
+    TAREFA ||--o{ TAREFA_SEQUENCIA : "agrupa"
+    SEQUENCIA ||--o{ TAREFA_SEQUENCIA : "pertence a"
+    WORKER ||--o{ TENTATIVA : "executa"
+    WORKER |o--o{ TAREFA : "responsável atual"
+    SEQUENCIA ||--o| EMBEDDING : "gera"
+    TAREFA ||--o{ EMBEDDING : "produz"
+    TENTATIVA ||--o{ EMBEDDING : "aceita em"
+    EXECUCAO ||--o{ EMBEDDING : "reúne"
+
+    SOLICITANTE {
+        text identificador PK
+        text nome
+        timestamptz criado_em
+    }
+
+    EXECUCAO {
+        text identificador PK
+        text identificador_solicitante FK
+        text nome_do_arquivo
+        int total_de_sequencias
+        text versao_do_modelo
+        text situacao "recebida, dividida, em_processamento, concluida, falhou"
+        int total_de_tarefas
+        int tarefas_concluidas
+        int tarefas_com_falha
+        timestamptz criada_em
+        timestamptz concluida_em
+        text caminho_do_resultado
+    }
+
+    SEQUENCIA {
+        bigserial identificador PK
+        text identificador_execucao FK
+        text identificador_externo UK "único por execução"
+        text residuos
+        int comprimento
+    }
+
+    TAREFA {
+        text identificador PK
+        text identificador_execucao FK
+        int indice UK "único por execução"
+        text versao_do_modelo
+        text situacao "pendente, despachada, concluida, falhou"
+        int tentativas_realizadas
+        text identificador_tentativa_valida "barreira contra resposta antiga"
+        text identificador_worker FK
+        timestamptz criada_em
+    }
+
+    TAREFA_SEQUENCIA {
+        text identificador_tarefa PK
+        bigint identificador_sequencia PK
+    }
+
+    TENTATIVA {
+        text identificador PK
+        text identificador_tarefa FK
+        int numero UK "único por tarefa"
+        text identificador_worker FK
+        text situacao "em_voo, aceita, recusada, expirada, com_erro"
+        timestamptz despachada_em
+        timestamptz encerrada_em
+        text detalhe_do_erro
+    }
+
+    WORKER {
+        text identificador PK
+        text nome_da_fila UK
+        int memoria_gpu_mb
+        int tamanho_maximo_do_lote
+        int comprimento_maximo_da_sequencia
+        text_array versoes_do_modelo
+        text situacao "disponivel, ocupado, inativo"
+        int tarefas_pendentes
+        timestamptz ultimo_sinal_de_atividade
+    }
+
+    EMBEDDING {
+        bigserial identificador PK
+        text identificador_execucao FK
+        bigint identificador_sequencia FK
+        text identificador_tarefa FK
+        text identificador_tentativa FK
+        int dimensao
+        float_array vetor
+        timestamptz criado_em
+    }
+
+    EVENTO_DE_AUDITORIA {
+        bigserial identificador PK
+        text nome_do_evento
+        text identificador_execucao
+        text identificador_tarefa
+        text identificador_worker
+        jsonb conteudo
+        timestamptz ocorrido_em
+    }
