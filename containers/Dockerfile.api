@@ -12,7 +12,13 @@ RUN pip install --no-cache-dir -r requirements/base.txt
 COPY src/ src/
 COPY migracoes/ migracoes/
 
-RUN useradd --create-home peptiflow && chown -R peptiflow /aplicacao
+# O diretório de saída nasce na imagem com o dono certo: um volume nomeado novo
+# copia esse dono na primeira montagem, e o serviço não precisa rodar como root.
+# UID e GID fixos em 1000 para bater com o securityContext dos manifestos do K3s.
+RUN useradd --create-home --uid 1000 peptiflow \
+    && mkdir -p /dados/peptiflow \
+    && chown -R peptiflow /aplicacao \
+    && chown peptiflow:peptiflow /dados/peptiflow
 USER peptiflow
 
 EXPOSE 8000

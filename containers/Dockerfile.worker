@@ -1,5 +1,8 @@
 # A imagem base já traz PyTorch com CUDA, então o container não compila nada.
-FROM pytorch/pytorch:2.5.1-cuda12.1-cudnn9-runtime
+# PyTorch 2.7 com CUDA 12.8 é a primeira combinação com kernels para Blackwell
+# (sm_120, RTX 5070) e continua atendendo a RTX 4050. Exige driver NVIDIA >= 570
+# nas máquinas B e C.
+FROM pytorch/pytorch:2.7.0-cuda12.8-cudnn9-runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -13,7 +16,7 @@ RUN pip install --no-cache-dir -r requirements/worker.txt
 
 COPY src/ src/
 
-RUN mkdir -p /modelos && useradd --create-home peptiflow \
+RUN mkdir -p /modelos && useradd --create-home --uid 1000 peptiflow \
     && chown -R peptiflow /aplicacao /modelos
 USER peptiflow
 

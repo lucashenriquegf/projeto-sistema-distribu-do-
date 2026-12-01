@@ -11,7 +11,7 @@ RUN pip install --no-cache-dir -r requirements/painel.txt
 
 COPY src/ src/
 
-RUN useradd --create-home peptiflow && chown -R peptiflow /aplicacao
+RUN useradd --create-home --uid 1000 peptiflow && chown -R peptiflow /aplicacao
 USER peptiflow
 
 EXPOSE 8501

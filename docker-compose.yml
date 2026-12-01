@@ -40,7 +40,8 @@ services:
       PEPTIFLOW_RABBITMQ_URL: amqp://peptiflow:peptiflow@fila:5672/
       PEPTIFLOW_DIRETORIO_SAIDA: /dados/peptiflow
       PEPTIFLOW_VERSAO_MODELO: simulado-v1
-      PEPTIFLOW_TAMANHO_LOTE: "32"
+      # 16 cabe nos dois workers: o worker-c aceita no máximo 16 por lote.
+      PEPTIFLOW_TAMANHO_LOTE: "16"
       PEPTIFLOW_TEMPO_LIMITE_TAREFA: "120"
       PEPTIFLOW_LIMITE_SEM_SINAL: "45"
     ports:

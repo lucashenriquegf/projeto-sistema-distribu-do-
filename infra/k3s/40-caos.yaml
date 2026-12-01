@@ -1,0 +1,127 @@
+# Experimentos de falha com Chaos Mesh.
+#
+# Quem derruba o pod, corta a rede e segura o processo é o Chaos Mesh, que o
+# material da atividade cita como ferramenta de injeção de falha. O script
+# anterior fazia isso com `kubectl delete pod --force`, que só cobre a queda
+# abrupta: partição de rede e processo travado, que são os casos que exercitam o
+# tempo limite da tentativa e o limite sem sinal do coordenador, não davam para
+# reproduzir.
+#
+# Instalação, uma vez por cluster:
+#   helm repo add chaos-mesh https://charts.chaos-mesh.org
+#   helm install chaos-mesh chaos-mesh/chaos-mesh -n chaos-mesh \
+#     --create-namespace --set chaosDaemon.runtime=containerd \
+#     --set chaosDaemon.socketPath=/run/k3s/containerd/containerd.sock
+#
+# Cada experimento abaixo está pausado. Dispare o que quiser durante a demonstração:
+#   kubectl -n peptiflow annotate podchaos queda-do-worker-b \
+#     experiment.chaos-mesh.org/pause=false --overwrite
+# E desligue trocando por pause=true.
+---
+apiVersion: chaos-mesh.org/v1alpha1
+kind: PodChaos
+metadata:
+  name: queda-do-worker-b
+  namespace: peptiflow
+  annotations:
+    experiment.chaos-mesh.org/pause: "true"
+spec:
+  # Mata o container no meio do lote: o coordenador deve reenviar a tarefa para
+  # o worker vivo antes de o K3s recriar o pod.
+  action: pod-kill
+  mode: one
+  selector:
+    namespaces:
+      - peptiflow
+    labelSelectors:
+      worker: worker-b
+---
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: particao-do-worker-c
+  namespace: peptiflow
+  annotations:
+    experiment.chaos-mesh.org/pause: "true"
+spec:
+  # O worker continua de pé, mas o sinal de atividade não chega. Exercita o
+  # limite sem sinal: o worker é marcado inativo e suas tarefas voltam.
+  action: partition
+  mode: one
+  direction: both
+  duration: 90s
+  selector:
+    namespaces:
+      - peptiflow
+    labelSelectors:
+      worker: worker-c
+  target:
+    mode: all
+    selector:
+      namespaces:
+        - peptiflow
+      labelSelectors:
+        app: fila
+---
+apiVersion: chaos-mesh.org/v1alpha1
+kind: StressChaos
+metadata:
+  name: worker-b-travado
+  namespace: peptiflow
+  annotations:
+    experiment.chaos-mesh.org/pause: "true"
+spec:
+  # Worker lento, não morto: a tentativa estoura o tempo limite da tarefa e o
+  # resultado atrasado precisa ser recusado pela barreira de tentativa válida.
+  mode: one
+  duration: 240s
+  selector:
+    namespaces:
+      - peptiflow
+    labelSelectors:
+      worker: worker-b
+  stressors:
+    cpu:
+      workers: 4
+      load: 100
+---
+apiVersion: chaos-mesh.org/v1alpha1
+kind: PodChaos
+metadata:
+  name: queda-do-coordenador
+  namespace: peptiflow
+  annotations:
+    experiment.chaos-mesh.org/pause: "true"
+spec:
+  # O estado das tarefas está no PostgreSQL, então o coordenador que volta
+  # retoma a ronda sem perder execução em andamento.
+  action: pod-kill
+  mode: one
+  selector:
+    namespaces:
+      - peptiflow
+    labelSelectors:
+      app: coordenador
+---
+apiVersion: chaos-mesh.org/v1alpha1
+kind: IOChaos
+metadata:
+  name: disco-lento-do-coordenador
+  namespace: peptiflow
+  annotations:
+    experiment.chaos-mesh.org/pause: "true"
+spec:
+  # Atraso na escrita do CSV de saída, para ver a execução concluir mesmo com o
+  # volume compartilhado degradado.
+  action: latency
+  mode: one
+  duration: 120s
+  delay: "500ms"
+  percent: 50
+  volumePath: /dados/peptiflow
+  path: "/dados/peptiflow/**/*"
+  selector:
+    namespaces:
+      - peptiflow
+    labelSelectors:
+      app: coordenador

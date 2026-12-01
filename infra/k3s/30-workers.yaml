@@ -24,6 +24,23 @@ spec:
         peptiflow/gpu: rtx5070
       runtimeClassName: nvidia
       terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+      initContainers:
+        # O hostPath com DirectoryOrCreate nasce como root:0755 e o fsGroup não
+        # vale para hostPath. Este passo só ajusta a pasta raiz do cache, sem
+        # percorrer os gigabytes do modelo, para o worker sem privilégios gravar.
+        - name: preparar-cache-do-modelo
+          image: peptiflow/worker:1.0.0
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "-c", "chown 1000:1000 /modelos && chmod 0775 /modelos"]
+          securityContext:
+            runAsUser: 0
+            runAsGroup: 0
+          volumeMounts:
+            - name: modelos
+              mountPath: /modelos
       containers:
         - name: worker
           image: peptiflow/worker:1.0.0
@@ -82,6 +99,23 @@ spec:
         peptiflow/gpu: rtx4050
       runtimeClassName: nvidia
       terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+      initContainers:
+        # O hostPath com DirectoryOrCreate nasce como root:0755 e o fsGroup não
+        # vale para hostPath. Este passo só ajusta a pasta raiz do cache, sem
+        # percorrer os gigabytes do modelo, para o worker sem privilégios gravar.
+        - name: preparar-cache-do-modelo
+          image: peptiflow/worker:1.0.0
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "-c", "chown 1000:1000 /modelos && chmod 0775 /modelos"]
+          securityContext:
+            runAsUser: 0
+            runAsGroup: 0
+          volumeMounts:
+            - name: modelos
+              mountPath: /modelos
       containers:
         - name: worker
           image: peptiflow/worker:1.0.0

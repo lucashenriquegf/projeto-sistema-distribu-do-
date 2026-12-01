@@ -10,7 +10,8 @@ metadata:
   namespace: peptiflow
 data:
   PEPTIFLOW_DIRETORIO_SAIDA: "/dados/peptiflow"
-  PEPTIFLOW_TAMANHO_LOTE: "32"
+  # 16 cabe nas duas placas: o worker-c (RTX 4050) aceita no máximo 16 por lote.
+  PEPTIFLOW_TAMANHO_LOTE: "16"
   PEPTIFLOW_TENTATIVAS_MAXIMAS: "3"
   PEPTIFLOW_TEMPO_LIMITE_TAREFA: "180"
   PEPTIFLOW_LIMITE_SEM_SINAL: "45"

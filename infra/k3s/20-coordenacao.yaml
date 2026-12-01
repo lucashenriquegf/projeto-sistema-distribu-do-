@@ -15,6 +15,13 @@ spec:
     spec:
       nodeSelector:
         peptiflow/funcao: coordenador
+      securityContext:
+        # Mesmo usuário da imagem (UID/GID 1000). O fsGroup ajusta o grupo do PVC
+        # de saída quando o provisionador suporta; o local-path do K3s já cria a
+        # pasta com escrita liberada.
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
       containers:
         - name: api
           image: peptiflow/api:1.0.0
@@ -91,6 +98,13 @@ spec:
     spec:
       nodeSelector:
         peptiflow/funcao: coordenador
+      securityContext:
+        # Mesmo usuário da imagem (UID/GID 1000). O fsGroup ajusta o grupo do PVC
+        # de saída quando o provisionador suporta; o local-path do K3s já cria a
+        # pasta com escrita liberada.
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
       containers:
         - name: coordenador
           image: peptiflow/coordenador:1.0.0
@@ -132,6 +146,9 @@ spec:
     spec:
       nodeSelector:
         peptiflow/funcao: coordenador
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
       containers:
         - name: painel
           image: peptiflow/painel:1.0.0
