@@ -48,7 +48,7 @@ class ConfiguracaoDaMensageria(_Secao):
 
 
 class ConfiguracaoDoCoordenador(_Secao):
-    tamanho_do_lote: int = Field(default=32, gt=0, validation_alias="PEPTIFLOW_TAMANHO_LOTE")
+    tamanho_do_lote: int = Field(default=16, gt=0, validation_alias="PEPTIFLOW_TAMANHO_LOTE")
     tentativas_maximas: int = Field(default=3, gt=0, validation_alias="PEPTIFLOW_TENTATIVAS_MAXIMAS")
     tempo_limite_da_tarefa_em_segundos: int = Field(
         default=180, gt=0, validation_alias="PEPTIFLOW_TEMPO_LIMITE_TAREFA"

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from typing import Any
+from typing import Any, TypeVar
 
 from tenacity import (
     Retrying,
@@ -22,11 +22,15 @@ from tenacity import (
 
 registrador = logging.getLogger("peptiflow.reconexao")
 
+# TypeVar em vez da sintaxe `def f[T]` do Python 3.12: a imagem do worker
+# (pytorch/pytorch) traz Python 3.11, e este módulo também roda lá.
+Resultado = TypeVar("Resultado")
+
 ESPERA_INICIAL_EM_SEGUNDOS = 1.0
 ESPERA_MAXIMA_EM_SEGUNDOS = 10.0
 
 
-def insistir[Resultado](
+def insistir(
     acao: Callable[[], Resultado],
     *,
     tentativas: int,

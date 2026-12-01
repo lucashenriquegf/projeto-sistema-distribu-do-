@@ -238,7 +238,9 @@ class RecebedorDeRespostas:
         detalhe: str | None = None,
     ) -> None:
         tentativa = self._tentativas.obter(identificador_da_tentativa)
-        if tentativa is None:
+        # Uma resposta repetida ou atrasada não altera uma tentativa já encerrada:
+        # a aceita continua aceita e a expirada continua expirada.
+        if tentativa is None or tentativa.situacao is not SituacaoDaTentativa.EM_VOO:
             return
         tentativa.encerrar(situacao, detalhe)
         self._tentativas.atualizar(tentativa)

@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 import signal
 import threading
+import time
 
 from peptiflow.aplicacao.protocolo import montar_sinal_de_atividade
 from peptiflow.configuracao import Configuracao, carregar_configuracao
@@ -20,6 +21,8 @@ from peptiflow.extracao.processador_de_tarefas import ProcessadorComExtrator
 from peptiflow.infraestrutura.mensageria.barramento_rabbitmq import BarramentoRabbitMq
 
 registrador = logging.getLogger("peptiflow.worker")
+
+ESPERA_PARA_RECONECTAR_EM_SEGUNDOS = 5
 
 
 class EmissorDeSinais:
@@ -114,7 +117,18 @@ class ServicoDoWorker:
             self._configuracao.worker.versao_do_modelo,
             self._extrator.dispositivo,
         )
-        self._barramento.consumir_tarefas(self._nome_da_fila, self._processador.processar)
+        while True:
+            try:
+                self._barramento.consumir_tarefas(self._nome_da_fila, self._processador.processar)
+                return
+            except Exception:
+                # Conexão perdida ou resposta que não saiu: a tarefa em curso não foi
+                # confirmada e volta para a fila. O worker reconecta em vez de morrer.
+                registrador.exception(
+                    "Consumo interrompido; reconecto em %ss.", ESPERA_PARA_RECONECTAR_EM_SEGUNDOS
+                )
+                self._barramento.fechar()
+                time.sleep(ESPERA_PARA_RECONECTAR_EM_SEGUNDOS)
 
     def encerrar(self, *_argumentos) -> None:
         registrador.info("Encerrando o worker.")

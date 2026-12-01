@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 
 from peptiflow.aplicacao.balanceamento import NenhumWorkerCompativel
@@ -25,6 +26,8 @@ from peptiflow.dominio.eventos import (
 from peptiflow.dominio.modelos import Execucao, Tarefa, novo_identificador
 
 SOLICITANTE_PADRAO = "anonimo"
+
+registrador = logging.getLogger("peptiflow.servico")
 
 
 def caminho_do_resultado_da_execucao(identificador_da_execucao: str) -> str:
@@ -184,8 +187,15 @@ class ServicoDeExecucoes:
         for tarefa in tarefas:
             try:
                 self._despachante.despachar(tarefa)
-            except (NenhumWorkerCompativel, TarefaJaFoiReservada, FalhaAoPublicarTarefa):
+            except (NenhumWorkerCompativel, TarefaJaFoiReservada):
                 # A execução já existe e o supervisor cuida do que não saiu agora.
+                continue
+            except FalhaAoPublicarTarefa as erro:
+                registrador.error("%s A tentativa expira e o supervisor reenvia.", erro)
+                continue
+            except Exception:
+                # A execução já foi aceita; a tarefa voltou a pendente e a ronda a despacha.
+                registrador.exception("Falha ao despachar a tarefa %s.", tarefa.identificador)
                 continue
             despachadas += 1
         return despachadas

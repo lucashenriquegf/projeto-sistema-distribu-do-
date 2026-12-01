@@ -8,7 +8,8 @@ o worker antigo volta a responder depois do tempo limite.
 A ordem é reservar, gravar e só então publicar. Se a publicação falhar depois da
 gravação, a tarefa fica com uma tentativa em voo que nunca recebe resposta, e o
 tempo limite do supervisor a reenvia: é a mesma recuperação da queda de worker,
-e não existe estado perdido em silêncio.
+e não existe estado perdido em silêncio. Se a gravação da tentativa falhar
+depois da reserva, a tarefa volta a pendente para a próxima ronda.
 """
 
 from __future__ import annotations
@@ -66,16 +67,22 @@ class Despachante:
                 f"A tarefa {tarefa.identificador} não está mais pendente."
             )
 
+        tentativas_antes = tarefa.tentativas_realizadas
         tentativa = Tentativa(
             identificador=novo_identificador(),
             identificador_da_tarefa=tarefa.identificador,
-            numero=tarefa.tentativas_realizadas + 1,
+            numero=tentativas_antes + 1,
             identificador_do_worker=worker.identificador,
         )
-        self._tentativas.inserir(tentativa)
-
-        tarefa.registrar_despacho(tentativa)
-        self._tarefas.atualizar(tarefa)
+        try:
+            self._tentativas.inserir(tentativa)
+            tarefa.registrar_despacho(tentativa)
+            self._tarefas.atualizar(tarefa)
+        except Exception:
+            # Reservada sem tentativa gravada, a tarefa não seria vista por nenhuma
+            # ronda (elas olham tentativas abertas e tarefas pendentes).
+            self._devolver_para_pendente(tarefa, tentativas_antes)
+            raise
 
         self._workers.ajustar_carga(worker.identificador, 1)
 
@@ -97,6 +104,17 @@ class Despachante:
             )
         )
         return tentativa
+
+    def _devolver_para_pendente(self, tarefa: Tarefa, tentativas_antes: int) -> None:
+        tarefa.marcar_como_pendente()
+        tarefa.tentativas_realizadas = tentativas_antes
+        try:
+            self._tarefas.atualizar(tarefa)
+        except Exception:
+            registrador.exception(
+                "A tarefa %s ficou reservada sem tentativa e não voltou a pendente.",
+                tarefa.identificador,
+            )
 
     def despachar_pendentes(self, limite: int = 100) -> int:
         """Tenta despachar cada pendente; uma tarefa sem worker não bloqueia as outras.

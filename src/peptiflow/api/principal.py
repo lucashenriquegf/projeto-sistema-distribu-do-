@@ -44,6 +44,8 @@ _nucleo: NucleoDoCoordenador | None = None
 async def ciclo_de_vida(_aplicacao: FastAPI):
     global _nucleo
     if _nucleo is None:
+        # Sem isso os avisos do despacho e da mensageria não aparecem no log do container.
+        logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
         _nucleo = montar_nucleo_de_producao()
         registrador.info("API ligada ao coordenador.")
     yield

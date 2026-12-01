@@ -2,7 +2,8 @@
 name = "peptiflow"
 version = "1.0.0"
 description = "Plataforma distribuída de extração de embeddings de peptídeos com ESM-2 em GPU"
-requires-python = ">=3.12"
+# 3.11 por causa da imagem do worker (pytorch/pytorch traz Python 3.11).
+requires-python = ">=3.11"
 
 [build-system]
 requires = ["setuptools>=68"]
@@ -11,10 +12,14 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.pytest.ini_options]
+testpaths = ["testes"]
+pythonpath = ["src", "testes"]
+
 [tool.ruff]
 line-length = 110
-target-version = "py312"
-src = ["src", "scripts"]
+target-version = "py311"
+src = ["src", "testes", "scripts"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
