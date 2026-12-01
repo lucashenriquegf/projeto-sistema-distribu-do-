@@ -1,14 +1,12 @@
 # Roteiro da demonstração ao vivo
 
-> As referências a testes e experimentos descrevem o projeto completo. A suíte e os scripts desses experimentos são mantidos fora desta publicação.
-
 Tempo alvo: 12 a 15 minutos de demonstração, com os pontos de arguição marcados.
 
 ## Antes de começar
 
 ```bash
-# nas três máquinas, uma vez
-scripts/implantar_k3s.sh 1.0.0
+# na máquina A, uma vez (envia a imagem do worker por scp para B e C)
+NOS_WORKERS="usuario@maquina-b usuario@maquina-c" scripts/implantar_k3s.sh 1.0.0
 kubectl -n peptiflow get pods -o wide        # confirme um worker em cada GPU
 
 # dados da demonstração, já gerados
@@ -50,8 +48,9 @@ nela. A compatibilidade é verificada antes da carga.
 
 ## 3. Lote que não cabe na GPU menor (1 min)
 
-Envie um CSV com sequências longas e lote grande (ajuste
-`PEPTIFLOW_TAMANHO_LOTE` para 32 e use sequências de 200 resíduos).
+Envie um CSV com sequências longas e lote grande. O padrão é 16, que cabe nas
+duas placas; para esta etapa, ajuste `PEPTIFLOW_TAMANHO_LOTE` para 32 e use
+sequências de 200 resíduos, depois volte para 16.
 
 **Mostre**: todas as tarefas foram para o worker de 12 GB.
 
@@ -143,7 +142,24 @@ dos serviços centrais está fora desta entrega.
 
 **Como vocês sabem que a recuperação funciona?** Está em teste automatizado:
 `testes/test_tolerancia_a_falhas.py`, 17 casos, inclusive resposta antiga e
-resultado duplicado.
+resultado duplicado, e `testes/test_correcoes_da_entrega.py`, que cobre a ronda
+com sinais chegando sem parar, a publicação depois de conexão ociosa e o
+histórico das tentativas.
 
 **E se o reenvio nunca der certo?** Há limite de tentativas. Esgotado, a tarefa é
 registrada como falha e aparece na execução; ela não desaparece em silêncio.
+
+## Qual teste comprova cada requisito
+
+Marque na coluna "Ambiente" onde cada teste foi executado de fato. Medições com
+o extrator simulado não valem como tempo de GPU.
+
+| Requisito | Teste | Como rodar | Ambiente |
+| --- | --- | --- | --- |
+| Middleware (RabbitMQ, fila por worker) | T02, T05 | Compose ou K3s, envio pelo painel e pela API | simulado: ___ · real: ___ |
+| Balanceamento do grupo | T06, T11 | `testes/test_balanceamento.py`; 128 sequências com lote 16 | simulado: ___ · real: ___ |
+| Tolerância a falhas do grupo | T07, T08, T09, T12 | `testes/test_tolerancia_a_falhas.py`; etapa 5 deste roteiro | simulado: ___ · real: ___ |
+| Recuperação do coordenador | T10 | `docker compose restart coordenador` com tarefa em voo | simulado: ___ |
+| VIM (K3s) | T11, T12 | `scripts/implantar_k3s.sh`; `kubectl get pods -o wide` | real: ___ |
+| Inferência ESM-2 nas duas GPUs | T11 | um lote concluído por `worker-b` e um por `worker-c`, CSV com 1280 dimensões | real: ___ |
+| Uma GPU contra duas | T13 | `scripts/comparar_gpus.sh dados_exemplo/lote.csv` | real: ___ |

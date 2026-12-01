@@ -14,8 +14,8 @@ análises posteriores; eles **não** comprovam atividade biológica.
 | --- | --- |
 | Middleware de comunicação | RabbitMQ, uma fila durável por worker mais a fila de respostas: `src/peptiflow/infraestrutura/mensageria/barramento_rabbitmq.py`. Justificativa em `docs/proposta-de-solucao.md`. |
 | VIM | K3s, em `infra/k3s/`. Docker Compose em `docker-compose.yml` serve ao desenvolvimento. |
-| Algoritmo de tolerância a falhas | Sinal de atividade, tempo limite por tentativa, reenvio com nova tentativa e descarte de resposta antiga: `src/peptiflow/aplicacao/supervisor.py`, `recebedor_de_respostas.py`, `registro_de_workers.py`. |
-| Algoritmo de balanceamento de carga | Worker compatível com menos tarefas pendentes: `src/peptiflow/aplicacao/balanceamento.py`. |
+| Algoritmo de tolerância a falhas (do grupo) | Sinal de atividade, tempo limite por tentativa, reenvio com nova tentativa e descarte de resposta antiga: `src/peptiflow/aplicacao/supervisor.py`, `recebedor_de_respostas.py`, `registro_de_workers.py`. |
+| Algoritmo de balanceamento de carga (do grupo) | Worker compatível com menos tarefas pendentes: `src/peptiflow/aplicacao/balanceamento.py`. |
 
 Os recursos nativos do K3s (probes, reinício de pod, PodDisruptionBudget) ficam
 como complemento. A decisão de para onde cada tarefa vai e o que fazer quando
@@ -41,9 +41,11 @@ versões em Mermaid ficam em `diagramas/mermaid/`, para embutir em Markdown.
 
 ## Como rodar
 
-### 1. Demonstração em um processo, sem instalar nada
+### 1. Demonstração em um processo (sem GPU, banco ou fila)
 
 ```bash
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements/base.txt
 python3 scripts/demonstracao_local.py
 ```
 
@@ -57,6 +59,10 @@ simulado, então não precisa de GPU, banco nem fila.
 docker compose up --build
 ```
 
+Se você já subiu o Compose antes desta versão, apague os volumes antigos uma vez
+com `docker compose down -v`: o volume de saída criado pelas versões anteriores
+pertence ao root, e a API e o coordenador rodam sem privilégios.
+
 - API e documentação: http://localhost:8000/docs
 - Painel: http://localhost:8501
 - RabbitMQ: http://localhost:15672 (peptiflow / peptiflow)
@@ -64,7 +70,15 @@ docker compose up --build
 Os dois workers sobem com `PEPTIFLOW_TIPO_EXTRATOR=simulado`. Para usar o ESM-2
 de verdade, troque para `esm2` e use a imagem do worker com CUDA.
 
+O lote padrão é de 16 sequências (`PEPTIFLOW_TAMANHO_LOTE`), o máximo aceito
+pelo `worker-c`. Com lotes maiores, só o `worker-b` recebe trabalho.
+
 ### 3. Implantação no K3s com as duas GPUs
+
+Pré-requisitos nas máquinas B e C: driver NVIDIA 570 ou mais novo (a imagem do
+worker usa PyTorch 2.7 com CUDA 12.8, necessário para a RTX 5070), NVIDIA
+Container Toolkit e o device plugin do Kubernetes, que cria a `RuntimeClass`
+`nvidia`. A máquina A precisa de acesso por `ssh` às máquinas B e C.
 
 ```bash
 # rotule os nós uma vez
@@ -72,23 +86,51 @@ kubectl label node <no-coordenador> peptiflow/funcao=coordenador --overwrite
 kubectl label node <no-rtx5070>     peptiflow/gpu=rtx5070 --overwrite
 kubectl label node <no-rtx4050>     peptiflow/gpu=rtx4050 --overwrite
 
-scripts/implantar_k3s.sh 1.0.0
+# rode na máquina A
+NOS_WORKERS="usuario@maquina-b usuario@maquina-c" scripts/implantar_k3s.sh 1.0.0
 ```
 
-O script constrói as quatro imagens, importa no containerd do K3s e aplica os
-manifests em ordem. Depois:
+O script constrói as quatro imagens, importa as da máquina A no containerd local,
+envia a imagem do worker por `scp` para cada endereço de `NOS_WORKERS` e a importa
+lá, aplica os manifests com a versão pedida e espera todos os deployments e os
+dois workers aparecerem vivos na API. Um `initContainer` em cada worker ajusta o
+dono da pasta do cache do modelo (`/var/lib/peptiflow/modelos`) antes de o worker
+subir sem privilégios. Depois:
 
 - API: `http://<ip-do-no>:30800/docs`
 - Painel: `http://<ip-do-no>:30851`
 
 Antes de ir para produção, troque os valores do Secret em `infra/k3s/00-base.yaml`.
 
+## Testes
+
+```bash
+pip install -r requirements/desenvolvimento.txt
+python3 -m pytest          # 87 testes, sem rede, banco, fila ou GPU
+```
+
+A suíte cobre balanceamento, recuperação de worker, respostas antigas,
+duplicadas e incompletas, validação de CSV, contrato de mensagens, o fluxo
+completo em memória e a API. Os 8 testes da API são ignorados onde o FastAPI não
+está instalado; com `pip install -r requirements/desenvolvimento.txt` eles rodam.
+
+### Carga e injeção de falha
+
+```bash
+python3 scripts/gerar_csv.py --quantidade 500 --saida dados_exemplo/lote.csv
+PEPTIFLOW_CARGA_ARQUIVO=dados_exemplo/lote.csv \
+  locust -f scripts/carga_locust.py --host http://localhost:8000 \
+  --headless --users 4 --spawn-rate 1 --run-time 10m --html relatorios/carga.html
+scripts/injetar_falha.sh k3s queda-do-worker-b   # Chaos Mesh mata o pod no meio do lote
+scripts/comparar_gpus.sh dados_exemplo/lote.csv   # uma GPU contra duas, mesmos dados
+```
+
 ## API
 
 | Método | Rota | Para quê |
 | --- | --- | --- |
 | POST | `/execucoes` | Envia o CSV e recebe o identificador da execução. |
-| GET | `/execucoes` | Lista as execuções do solicitante (cabeçalho `X-Solicitante`). |
+| GET | `/execucoes` | Lista as execuções do solicitante (cabeçalho `X-Solicitante`, só agrupa a listagem). |
 | GET | `/execucoes/{id}` | Andamento da execução e situação de cada tarefa. |
 | GET | `/execucoes/{id}/resultado` | Baixa o CSV de embeddings. |
 | GET | `/workers` | Workers conhecidos, carga pendente e último sinal. |
@@ -149,6 +191,8 @@ Onde existe biblioteca madura, é ela que resolve o problema:
 | API, validação de entrada e documentação | `fastapi` + `uvicorn` |
 | Painel | `streamlit` + `pandas` |
 | Inferência do ESM-2 | `transformers` + `torch` |
+| Teste de carga com percentis e relatório | `locust` |
+| Injeção de falha no cluster | Chaos Mesh |
 | Orquestração, reinício de pod, escala | K3s |
 
 O código do grupo fica no balanceamento de carga (`aplicacao/balanceamento.py`) e
@@ -169,7 +213,9 @@ com o que foi refeito para usar biblioteca, está na seção 4 de
 ## Limites desta versão
 
 Sem geração de peptídeos, sem treinamento, sem gêmeo digital e sem integração
-com o Antifungipept. Não há gestão completa de contas e permissões: o
-solicitante é identificado pelo cabeçalho `X-Solicitante`. A recuperação cobre
+com o Antifungipept. Não há autenticação: o cabeçalho
+`X-Solicitante` só separa a listagem de `GET /execucoes`. Quem conhece o
+identificador de uma execução consegue consultar o andamento e baixar o
+resultado, então ele não é controle de acesso. A recuperação cobre
 falha de worker; os serviços centrais (API, coordenador, banco e fila) rodam sem
 réplica.

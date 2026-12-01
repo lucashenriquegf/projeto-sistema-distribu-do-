@@ -1,7 +1,5 @@
 # PeptiFlow — relatório técnico
 
-> As referências a testes e experimentos descrevem o projeto completo. A suíte e os scripts desses experimentos são mantidos fora desta publicação.
-
 Decisões de projeto e resultados dos testes.
 
 ## 1. Decisões de projeto
@@ -99,15 +97,20 @@ trabalho repetido, nunca resultado inconsistente.
 
 ### 2.1 Suíte automatizada
 
-Ambiente: Python 3.13, sem rede, sem banco, sem fila, sem GPU.
+Registro da suíte antes das correções da entrega, em Python 3.13, sem banco,
+fila ou GPU:
 
 ```
 $ python3 -m pytest
 80 passed in 1.07s
 ```
 
-Sem as dependências de `requirements/desenvolvimento.txt`, os 8 testes da API são
-ignorados e a suíte roda 72 testes; o restante não depende de FastAPI.
+Após as correções, a suíte passou com **87 testes em Python 3.12**. Os sete
+casos adicionais cobrem o histórico de tentativas, a falha ao gravar uma
+tentativa, o prazo da ronda e a reconexão. Os testes de mensageria dessa bateria
+usam um canal simulado. O benchmark e a inferência nas GPUs são verificações
+separadas. Instale `requirements/desenvolvimento.txt` para executar a suíte,
+incluindo os testes da API.
 
 Cobertura por comportamento:
 
@@ -120,6 +123,7 @@ Cobertura por comportamento:
 | `test_fluxo_completo.py` | 8 | CSV atravessa o sistema; tarefas se espalham entre dois workers; envios simultâneos com resultados separados; isolamento por solicitante; lote grande vai para a GPU que o suporta; resultado só após o encerramento; eventos do ciclo de vida. |
 | `test_api.py` | 8 | Envio aceito, CSV inválido em 422, execução inexistente em 404, resultado antes do fim em 409, resultado disponível após o processamento, isolamento por solicitante, carga pendente por worker e saúde com a estratégia em uso. |
 | `test_reconexao.py` | 4 | Sucesso na primeira tentativa; repetição até conseguir; erro original relançado ao esgotar o limite; erro fora da lista não é repetido. |
+| `test_correcoes_da_entrega.py` | 7 | Preserva tentativas encerradas; recupera uma reserva quando a gravação falha; verifica prazo e limite de mensagens; repete publicação após reconexão. |
 
 ### 2.2 Demonstração de recuperação, medida
 

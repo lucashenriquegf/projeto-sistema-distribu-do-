@@ -1,7 +1,5 @@
 # PeptiFlow — proposta de solução
 
-> As referências a testes e experimentos descrevem o projeto completo. A suíte e os scripts desses experimentos são mantidos fora desta publicação.
-
 Trabalho final de Sistemas Distribuídos. Entrega em 07/12/2026.
 
 ## 1. Problema escolhido

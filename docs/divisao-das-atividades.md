@@ -1,7 +1,5 @@
 # Divisão das atividades
 
-> As referências a testes e experimentos descrevem o projeto completo. A suíte e os scripts desses experimentos são mantidos fora desta publicação.
-
 Uma responsabilidade principal por integrante, com todos integrando o sistema
 desde o início e documentando a própria parte.
 
